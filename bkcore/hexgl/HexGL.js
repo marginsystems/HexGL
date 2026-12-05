@@ -20,6 +20,10 @@ bkcore.hexgl.HexGL = function(opts)
 	this.a = window.location.href;
 
 	this.active = true;
+	this.paused = false;
+	this.rafRunning = false;
+	this.maxLaps = opts.maxLaps != null ? opts.maxLaps : 1;
+	this.onRaceEnd = opts.onRaceEnd || null;
 	this.displayHUD = opts.hud == undefined ? true : opts.hud;
 	this.width = opts.width == undefined ? window.innerWidth : opts.width;
 	this.height = opts.height == undefined ? window.innerHeight : opts.height;
@@ -77,47 +81,92 @@ bkcore.hexgl.HexGL = function(opts)
 	};
 
 	this.initRenderer();
-
-	function onKeyPress(event)
-	{
-		if(event.keyCode == 27/*escape*/)
-		{
-			self.reset();
-		}
-	}
-
-	this.document.addEventListener('keydown', onKeyPress, false);
 }
 
-bkcore.hexgl.HexGL.prototype.start = function()
+bkcore.hexgl.HexGL.prototype._startLoop = function()
 {
-
-	this.manager.setCurrent("game");
-
+	if(this.rafRunning) return;
+	this.rafRunning = true;
 	var self = this;
 
 	function raf()
 	{
-		if(self && self.active) requestAnimationFrame( raf );
-		self.update();
+		if(self && self.active)
+		{
+			requestAnimationFrame( raf );
+			self.update();
+		}
+		else
+		{
+			if(self) self.rafRunning = false;
+		}
 	}
 
-	//if(this.a[15] == "o")
-		raf();
+	raf();
+}
 
+bkcore.hexgl.HexGL.prototype.start = function()
+{
+	this.active = true;
+	this.paused = false;
+	this.manager.setCurrent("game");
+	this._startLoop();
 	this.initGameplay();
 }
 
-bkcore.hexgl.HexGL.prototype.reset = function()
+bkcore.hexgl.HexGL.prototype.setPaused = function(paused)
 {
+	this.paused = !!paused;
+	if(this.gameplay) this.gameplay.setPaused(this.paused);
+	if(this.paused && this.components.shipControls && this.components.shipControls.clearKeys)
+		this.components.shipControls.clearKeys();
+	bkcore.Audio.setDuck(this.paused);
+}
+
+bkcore.hexgl.HexGL.prototype.reset = function(maxLaps)
+{
+	if(maxLaps != null) this.maxLaps = maxLaps;
+	this.paused = false;
+	this.active = true;
+	bkcore.Audio.setDuck(false);
 	this.manager.get('game').objects.lowFPS = 0;
-	this.gameplay.start();
+	if(this.gameplay)
+	{
+		this.gameplay.maxLaps = this.maxLaps;
+		this.gameplay.start();
+	}
+	if(this.hud) this.hud.visible = this.displayHUD;
 
 	bkcore.Audio.stop('bg');
 	bkcore.Audio.stop('wind');
-	bkcore.Audio.volume('wind', 0.35);
+	bkcore.Audio.volume('wind', 0.25);
 	bkcore.Audio.play('bg');
 	bkcore.Audio.play('wind');
+	this._startLoop();
+}
+
+bkcore.hexgl.HexGL.prototype.resize = function(w, h)
+{
+	var rw = w || window.innerWidth;
+	var rh = h || window.innerHeight;
+	if(this.quality === 0) { rw = Math.round(rw / 2); rh = Math.round(rh / 2); }
+	this.width = rw;
+	this.height = rh;
+	if(this.renderer) this.renderer.setSize(rw, rh);
+	if(this.manager)
+	{
+		var gameScene = this.manager.get("game");
+		var skyScene = this.manager.get("sky");
+		if(gameScene && gameScene.camera) { gameScene.camera.aspect = rw / rh; gameScene.camera.updateProjectionMatrix(); }
+		if(skyScene && skyScene.camera) { skyScene.camera.aspect = rw / rh; skyScene.camera.updateProjectionMatrix(); }
+	}
+	if(this.hud) this.hud.resize(window.innerWidth, window.innerHeight);
+	if(this.composers && this.composers.game)
+	{
+		this.initGameComposer();
+		var gs = this.manager && this.manager.get("game");
+		if(gs && gs.objects) gs.objects.composers = this.composers;
+	}
 }
 
 bkcore.hexgl.HexGL.prototype.restart = function()
@@ -159,6 +208,7 @@ bkcore.hexgl.HexGL.prototype.initGameplay = function()
 
 	this.gameplay = new bkcore.hexgl.Gameplay({
 		mode: this.mode,
+		maxLaps: this.maxLaps,
 		hud: this.hud,
 		shipControls: this.components.shipControls,
 		cameraControls: this.components.cameraChase,
@@ -166,8 +216,22 @@ bkcore.hexgl.HexGL.prototype.initGameplay = function()
 		pixelRatio: this.track.pixelRatio,
 		track: this.track,
 		onFinish: function() {
-			self.components.shipControls.terminate();
-			self.displayScore(this.finishTime, this.lapTimes);
+			var res = this.result;
+			var fTime = this.finishTime;
+			var laps = this.lapTimes.slice();
+			if(self.components.shipControls) self.components.shipControls.active = false;
+			bkcore.Audio.stop('wind');
+			bkcore.Audio.setDuck(true);
+			if(typeof self.onRaceEnd === 'function')
+			{
+				self.active = false;
+				self.onRaceEnd(res, fTime, laps, self.maxLaps);
+			}
+			else
+			{
+				self.components.shipControls.terminate();
+				self.displayScore(fTime, laps);
+			}
 		}
 	});
 
@@ -175,7 +239,7 @@ bkcore.hexgl.HexGL.prototype.initGameplay = function()
 
 	bkcore.Audio.play('bg');
 	bkcore.Audio.play('wind');
-	bkcore.Audio.volume('wind', 0.35);
+	bkcore.Audio.volume('wind', 0.25);
 }
 
 bkcore.hexgl.HexGL.prototype.displayScore = function(f, l)

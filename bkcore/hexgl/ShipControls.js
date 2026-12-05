@@ -248,23 +248,59 @@ bkcore.hexgl.ShipControls = function(ctx)
 		lc.connect();
 	}
 
+	function clearKeys()
+	{
+		self.key.forward = false;
+		self.key.backward = false;
+		self.key.left = false;
+		self.key.right = false;
+		self.key.ltrigger = false;
+		self.key.rtrigger = false;
+		self.key.use = false;
+	}
+	this.clearKeys = clearKeys;
+
 	function onKeyDown(event)
 	{
 		switch(event.keyCode)
 		{
-			case 38: /*up*/	self.key.forward = true; break;
+			case 38: /*up*/
+			case 87: /*W*/
+				event.preventDefault();
+				self.key.forward = true;
+				break;
 
-			case 40: /*down*/self.key.backward = true; break;
+			case 40: /*down*/
+			case 83: /*S*/
+				event.preventDefault();
+				self.key.backward = true;
+				break;
 
-			case 37: /*left*/self.key.left = true; break;
+			case 37: /*left*/
+			case 65: /*A*/
+				event.preventDefault();
+				self.key.left = true;
+				break;
 
-			case 39: /*right*/self.key.right = true; break;
+			case 39: /*right*/
+			case 68: /*D*/
+				event.preventDefault();
+				self.key.right = true;
+				break;
 
-			case 81: /*Q*/self.key.ltrigger = true; break;
-			case 65: /*A*/self.key.ltrigger = true; break;
+			case 81: /*Q*/
+			case 90: /*Z*/
+				self.key.ltrigger = true;
+				break;
 
-			case 68: /*D*/self.key.rtrigger = true; break;
-			case 69: /*E*/self.key.rtrigger = true; break;
+			case 69: /*E*/
+			case 88: /*X*/
+				self.key.rtrigger = true;
+				break;
+
+			case 32: /*Space*/
+				event.preventDefault();
+				break;
 		}
 	};
 
@@ -272,24 +308,41 @@ bkcore.hexgl.ShipControls = function(ctx)
 	{
 		switch(event.keyCode)
 		{
-			case 38: /*up*/	self.key.forward = false; break;
+			case 38: /*up*/
+			case 87: /*W*/
+				self.key.forward = false;
+				break;
 
-			case 40: /*down*/self.key.backward = false; break;
+			case 40: /*down*/
+			case 83: /*S*/
+				self.key.backward = false;
+				break;
 
-			case 37: /*left*/self.key.left = false; break;
+			case 37: /*left*/
+			case 65: /*A*/
+				self.key.left = false;
+				break;
 
-			case 39: /*right*/self.key.right = false; break;
+			case 39: /*right*/
+			case 68: /*D*/
+				self.key.right = false;
+				break;
 
-			case 81: /*Q*/self.key.ltrigger = false; break;
-			case 65: /*A*/self.key.ltrigger = false; break;
+			case 81: /*Q*/
+			case 90: /*Z*/
+				self.key.ltrigger = false;
+				break;
 
-			case 68: /*D*/self.key.rtrigger = false; break;
-			case 69: /*E*/self.key.rtrigger = false; break;
+			case 69: /*E*/
+			case 88: /*X*/
+				self.key.rtrigger = false;
+				break;
 		}
 	};
 
 	domElement.addEventListener('keydown', onKeyDown, false);
 	domElement.addEventListener('keyup', onKeyUp, false);
+	window.addEventListener('blur', clearKeys, false);
 };
 
 bkcore.hexgl.ShipControls.prototype.control = function(threeMesh)
@@ -312,6 +365,11 @@ bkcore.hexgl.ShipControls.prototype.reset = function(position, rotation)
 	this.boost = 0.0;
 	this.shield = this.maxShield;
 	this.destroyed = false;
+	this.falling = false;
+	this.repulsionForce.set(0,0,0);
+	this.collision.front = false;
+	this.collision.left = false;
+	this.collision.right = false;
 
 	this.dummy.position.copy(position);
 	this.quaternion.set(rotation.x, rotation.y, rotation.z, 1).normalize();
@@ -426,6 +484,8 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 			this.speed += this.thrust * dt;
 		else
 			this.speed -= this.airResist * dt;
+		if(this.key.backward)
+			this.speed -= this.airBrake * 1.6 * dt;
 		if(this.key.ltrigger)
 		{
 			if(this.key.left)

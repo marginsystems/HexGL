@@ -12,10 +12,11 @@ bkcore.hexgl.Gameplay = function(opts)
 {
 	var self = this;
 
-	this.startDelay = opts.hud == null ? 0 : 1000;
-	this.countDownDelay = opts.hud == null ? 1000 : 1500;
+	this.startDelay = opts.hud == null ? 0 : 400;
+	this.countDownDelay = opts.hud == null ? 500 : 650;
 
 	this.active = false;
+	this.paused = false;
 	this.timer = new bkcore.Timer();
 	this.modes = {
 		'timeattack':null,
@@ -46,7 +47,7 @@ bkcore.hexgl.Gameplay = function(opts)
 	this.lap = 1;
 	this.lapTimes = [];
 	this.lapTimeElapsed = 0;
-	this.maxLaps = 3;
+	this.maxLaps = opts.maxLaps != null ? opts.maxLaps : 1;
 	this.score = null;
 	this.finishTime = null;
 	this.onFinish = opts.onFinish == undefined ? function(){console.log("FINISH");} : opts.onFinish;
@@ -69,15 +70,19 @@ bkcore.hexgl.Gameplay = function(opts)
 
 			if(self.lap == this.maxLaps)
 			{
+				bkcore.Audio.playLap();
 				self.end(self.results.FINISH);
 			}
 			else
 			{
+				bkcore.Audio.playLap();
 				self.lap++;
 				self.hud != null && self.hud.updateLap(self.lap, self.maxLaps);
 
 				if(self.lap == self.maxLaps)
 					self.hud != null && self.hud.display("Final lap", 0.5);
+				else
+					self.hud != null && self.hud.display("Lap " + self.lap, 0.5);
 			}
 		}
 		else if(cp != -1 && cp != self.previousCheckPoint)
@@ -118,6 +123,10 @@ bkcore.hexgl.Gameplay.prototype.start = function(opts)
 	this.finishTime = null;
 	this.score = null;
 	this.lap = 1;
+	this.lapTimes = [];
+	this.lapTimeElapsed = 0;
+	this.paused = false;
+	this.result = this.results.NONE;
 
 	this.shipControls.reset(this.track.spawn, this.track.spawnRotation);
 	this.shipControls.active = false;
@@ -176,30 +185,40 @@ bkcore.hexgl.Gameplay.prototype.end = function(result)
 	}
 }
 
+bkcore.hexgl.Gameplay.prototype.setPaused = function(paused)
+{
+	this.paused = !!paused;
+	this.timer.pause(this.paused);
+};
+
 bkcore.hexgl.Gameplay.prototype.update = function()
 {
-	if(!this.active) return;
+	if(!this.active || this.paused) return;
 
 	this.timer.update();
 	
 	if(this.step == 0 && this.timer.time.elapsed >= this.countDownDelay+this.startDelay)
 	{
-		if(this.hud != null) this.hud.display("3");
+		if(this.hud != null) this.hud.display("3", 0.55);
+		bkcore.Audio.playBeep(false);
 		this.step = 1;
 	}
 	else if(this.step == 1 && this.timer.time.elapsed >= 2*this.countDownDelay+this.startDelay)
 	{
-		if(this.hud != null) this.hud.display("2");
+		if(this.hud != null) this.hud.display("2", 0.55);
+		bkcore.Audio.playBeep(false);
 		this.step = 2;
 	}
 	else if(this.step == 2 && this.timer.time.elapsed >= 3*this.countDownDelay+this.startDelay)
 	{
-		if(this.hud != null) this.hud.display("1");
+		if(this.hud != null) this.hud.display("1", 0.55);
+		bkcore.Audio.playBeep(false);
 		this.step = 3;
 	}
 	else if(this.step == 3 && this.timer.time.elapsed >= 4*this.countDownDelay+this.startDelay)
 	{
-		if(this.hud != null) this.hud.display("Go", 0.5);
+		if(this.hud != null) this.hud.display("Go!", 0.45);
+		bkcore.Audio.playBeep(true);
 		this.step = 4;
 		this.timer.start();
 		
@@ -210,7 +229,7 @@ bkcore.hexgl.Gameplay.prototype.update = function()
 	{
 		this.modes[this.mode].call(this);
 	}
-	else if(this.step == 100 && this.timer.time.elapsed >= 2000)
+	else if(this.step == 100 && this.timer.time.elapsed >= 1200)
 	{
 		this.active = false;
 		this.onFinish.call(this);

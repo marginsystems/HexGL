@@ -52,7 +52,20 @@
 
 
     Timer.prototype.pause = function(doPause) {
-      return this.active = !doPause;
+      var now = (new Date).getTime();
+      if (doPause && this.active) {
+        this._pausedAt = now;
+        this.active = false;
+      } else if (!doPause && !this.active) {
+        if (this._pausedAt) {
+          var gap = now - this._pausedAt;
+          this.time.start += gap;
+          this.time.previous += gap;
+          this._pausedAt = 0;
+        }
+        this.active = true;
+      }
+      return this.active;
     };
 
     /*

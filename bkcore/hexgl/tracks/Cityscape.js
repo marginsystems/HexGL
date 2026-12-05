@@ -479,25 +479,18 @@ bkcore.hexgl.tracks.Cityscape = {
 		{
 			if(delta > 25 && this.objects.lowFPS < 1000) this.objects.lowFPS++;
 
-			var dt = delta/16.6;
+			var dt = Math.min(delta, 50) / 16.6;
 
-			this.objects.components.shipControls.update(dt);
+			if(!ctx.paused)
+			{
+				this.objects.components.shipControls.update(dt);
+				this.objects.components.shipEffects.update(dt);
+				this.objects.components.cameraChase.update(dt, this.objects.components.shipControls.getSpeedRatio());
+				bkcore.Audio.updateSpeed(this.objects.components.shipControls.getRealSpeedRatio());
+			}
 
-			this.objects.components.shipEffects.update(dt);
-
-			this.objects.components.cameraChase.update(dt, this.objects.components.shipControls.getSpeedRatio());
-			/*this.objects.time += 0.002;
-			var c = this.objects.components.cameraChase.camera;
-			c.position.set(
-				Math.cos(this.objects.time)*15+this.objects.components.shipControls.dummy.position.x,
-				10+this.objects.components.shipControls.dummy.position.y,
-				Math.sin(this.objects.time)*15+this.objects.components.shipControls.dummy.position.z
-			);
-			c.lookAt(this.objects.components.shipControls.dummy.position);
-			this.objects.components.cameraChase.cameraCube.rotation.copy(c.rotation);*/
-
-			this.objects.composers.game.render(dt);
-			if(this.objects.hud) this.objects.hud.update(
+			this.objects.composers.game.render(ctx.paused ? 0 : dt);
+			if(this.objects.hud && !ctx.paused) this.objects.hud.update(
 				this.objects.components.shipControls.getRealSpeed(100),
 				this.objects.components.shipControls.getRealSpeedRatio(),
 				this.objects.components.shipControls.getShield(100),
