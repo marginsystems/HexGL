@@ -122,25 +122,7 @@ bkcore.hexgl.ShipControls = function(ctx)
 	this.orientationController = null;
 	this.gamepadController = null
 
-	if(ctx.controlType == 1 && bkcore.controllers.TouchController.isCompatible())
-	{
-		this.touchController = new bkcore.controllers.TouchController(
-			domElement, ctx.width/2,
-			function(state, touch, event){
-				if(event.touches.length >= 4)
-					window.location.reload(false);
-				else if(event.touches.length == 3)
-					ctx.restart();
-				// touch was on the right-hand side of the screen
-				else if (touch.clientX > (ctx.width / 2)) {
-					if (event.type === 'touchend')
-						self.key.forward = false;
-					else
-						self.key.forward = true;
-				}
-			});
-	}
-	else if(ctx.controlType == 4 && bkcore.controllers.OrientationController.isCompatible())
+	if(ctx.controlType == 4 && bkcore.controllers.OrientationController.isCompatible())
 	{
 		this.orientationController = new bkcore.controllers.OrientationController(
 			domElement, true,
@@ -154,20 +136,6 @@ bkcore.hexgl.ShipControls = function(ctx)
 				else
 					self.key.forward = true;
 			});
-	}
-	else if(ctx.controlType == 3 && bkcore.controllers.GamepadController.isCompatible())
-	{
-		this.gamepadController = new bkcore.controllers.GamepadController(
-      function(controller){
-        if (controller.select)
-          ctx.restart();
-        else
-          self.key.forward = controller.acceleration > 0;
-          self.key.ltrigger = controller.ltrigger > 0;
-          self.key.rtrigger = controller.rtrigger > 0;
-          self.key.left = controller.lstickx < -0.1;
-          self.key.right = controller.lstickx > 0.1;
-      });
 	}
 	else if(ctx.controlType == 2)
 	{
@@ -247,6 +215,25 @@ bkcore.hexgl.ShipControls = function(ctx)
 		});
 		lc.connect();
 	}
+
+	// a gamepad that is plugged in just works; a page may be denied asking for one
+	this.pad = { x: 0, forward: false, left: false, right: false, select: false };
+	try {
+		if(bkcore.controllers.GamepadController.isCompatible())
+		{
+			var pad = this.pad;
+			var gamepad = new bkcore.controllers.GamepadController(function(c) {
+				if(c.select && !pad.select) ctx.restart();
+				pad.select = c.select;
+				pad.x = Math.abs(c.lstickx) > 0.1 ? c.lstickx : 0;
+				pad.forward = c.acceleration > 0;
+				pad.left = c.ltrigger > 0;
+				pad.right = c.rtrigger > 0;
+			});
+			gamepad.updateAvailable();
+			this.gamepadController = gamepad;
+		}
+	} catch(e) {}
 
 	function clearKeys()
 	{
@@ -343,6 +330,13 @@ bkcore.hexgl.ShipControls = function(ctx)
 	domElement.addEventListener('keydown', onKeyDown, false);
 	domElement.addEventListener('keyup', onKeyUp, false);
 	window.addEventListener('blur', clearKeys, false);
+
+	this.release = function()
+	{
+		domElement.removeEventListener('keydown', onKeyDown, false);
+		domElement.removeEventListener('keyup', onKeyUp, false);
+		window.removeEventListener('blur', clearKeys, false);
+	};
 };
 
 bkcore.hexgl.ShipControls.prototype.control = function(threeMesh)
@@ -446,20 +440,18 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 	if(this.active)
 	{
 
-		if(this.touchController != null)
+		var touch = bkcore.touch, pad = this.pad;
+		if(this.gamepadController != null && !this.gamepadController.updateAvailable())
 		{
-			angularAmount -= this.touchController.stickVector.x/100 * this.angularSpeed * dt;
-			rollAmount += this.touchController.stickVector.x/100 * this.rollAngle;
+			pad.x = 0;
+			pad.forward = pad.left = pad.right = pad.select = false;
 		}
-		else if(this.orientationController != null)
+		var steer = touch.steer || pad.x;
+
+		if(this.orientationController != null)
 		{
 			angularAmount += this.orientationController.beta/45 * this.angularSpeed * dt;
 			rollAmount -= this.orientationController.beta/45 * this.rollAngle;
-		}
-		else if(this.gamepadController != null && this.gamepadController.updateAvailable())
-		{
-			angularAmount -= this.gamepadController.lstickx * this.angularSpeed * dt;
-			rollAmount += this.gamepadController.lstickx * this.rollAngle;
 		}
 		else if(this.leapBridge != null && this.leapBridge.hasHands)
 		{
@@ -478,17 +470,19 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 				angularAmount -= this.angularSpeed * dt;
 				rollAmount += this.rollAngle;
 			}
+			angularAmount -= steer * this.angularSpeed * dt;
+			rollAmount += steer * this.rollAngle;
 		}
 
-		if(this.key.forward)
+		if(this.key.forward || touch.gas || pad.forward)
 			this.speed += this.thrust * dt;
 		else
 			this.speed -= this.airResist * dt;
 		if(this.key.backward)
 			this.speed -= this.airBrake * 1.6 * dt;
-		if(this.key.ltrigger)
+		if(this.key.ltrigger || touch.left || pad.left)
 		{
-			if(this.key.left)
+			if(this.key.left || steer < -0.5)
 				angularAmount += this.airAngularSpeed * dt;
 			else
 				angularAmount += this.airAngularSpeed * 0.5 * dt;
@@ -499,9 +493,9 @@ bkcore.hexgl.ShipControls.prototype.update = function(dt)
 				this.movement.z -= this.speed * this.drift * dt;
 			rollAmount -= this.rollAngle * 0.7;
 		}
-		if(this.key.rtrigger)
+		if(this.key.rtrigger || touch.right || pad.right)
 		{
-			if(this.key.right)
+			if(this.key.right || steer > 0.5)
 				angularAmount -= this.airAngularSpeed * dt;
 			else
 				angularAmount -= this.airAngularSpeed * 0.5 * dt;

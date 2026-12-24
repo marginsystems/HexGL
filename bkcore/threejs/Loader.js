@@ -24,6 +24,7 @@ bkcore.threejs.Loader = function(opts)
 	var self = this;
 
 	this.jsonLoader = new THREE.JSONLoader();
+	this.stuck = opts.stuck;	// the states of an earlier try, see address()
 
 	this.errorCallback = opts.onError == undefined ? function(s){ console.warn("Error while loading %s.".replace("%s", s)) } : opts.onError;
 	this.loadCallback = opts.onLoad == undefined ? function(){ console.log("Loaded.") } : opts.onLoad;
@@ -56,6 +57,19 @@ bkcore.threejs.Loader = function(opts)
 }
 
 /**
+ * A file that never arrived last time gets a new address. With the old one the browser joins the request that still hangs.
+ */
+bkcore.threejs.Loader.prototype.address = function(type, name, url)
+{
+	return this.stuck && this.stuck[type][name] === false ? this.fresh(url) : url;
+}
+
+bkcore.threejs.Loader.prototype.fresh = function(url)
+{
+	return url.split("?")[0] + "?again=" + Date.now();
+}
+
+/**
  * Load the given list of resources
  * @param  {textures, texturesCube, geometries, analysers, images} data 
  */
@@ -76,19 +90,19 @@ bkcore.threejs.Loader.prototype.load = function(data)
 	}
 
 	for(var t in data.textures)
-		this.loadTexture(t, data.textures[t]);
+		this.loadTexture(t, this.address("textures", t, data.textures[t]));
 
 	for(var c in data.texturesCube)
-		this.loadTextureCube(c, data.texturesCube[c]);
+		this.loadTextureCube(c, this.address("texturesCube", c, data.texturesCube[c]));
 
 	for(var g in data.geometries)
-		this.loadGeometry(g, data.geometries[g]);
+		this.loadGeometry(g, this.address("geometries", g, data.geometries[g]));
 
 	for(var a in data.analysers)
-		this.loadAnalyser(a, data.analysers[a]);
+		this.loadAnalyser(a, this.address("analysers", a, data.analysers[a]));
 
 	for(var i in data.images)
-		this.loadImage(i, data.images[i]);
+		this.loadImage(i, this.address("images", i, data.images[i]));
 
 	for(var s in data.sounds)
 		this.loadSound(data.sounds[s].src, s, data.sounds[s].loop, data.sounds[s].usePanner);
@@ -158,7 +172,8 @@ bkcore.threejs.Loader.prototype.loaded = function(type, name)
 	return this.states[type][name];
 }
 
-bkcore.threejs.Loader.prototype.loadTexture = function(name, url)
+// A picture that fails is asked for once more, then the race goes on without it.
+bkcore.threejs.Loader.prototype.loadTexture = function(name, url, second)
 {
 	var self = this;
 	this.updateState("textures", name, false);
@@ -169,7 +184,13 @@ bkcore.threejs.Loader.prototype.loadTexture = function(name, url)
 			self.updateState("textures", name, true); 
 		}, 
 		function(){ 
+			if(!second)
+			{
+				self.loadTexture(name, self.fresh(url), true);
+				return;
+			}
 			self.errorCallback.call(self, name); 
+			self.updateState("textures", name, true);
 		}
 	);
 }

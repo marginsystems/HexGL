@@ -45,7 +45,7 @@ bkcore.Audio._ensureContext = function() {
 
 bkcore.Audio.unlock = function() {
 	var ctx = bkcore.Audio._ensureContext();
-	if (ctx && ctx.state === 'suspended') {
+	if (ctx && ctx.state !== 'running') {
 		try { ctx.resume().catch(function(){}); } catch (e) {}
 	}
 };
@@ -77,6 +77,10 @@ bkcore.Audio.init = function() {
 bkcore.Audio.init();
 
 bkcore.Audio.addSound = function(src, id, loop, callback, usePanner) {
+	if (bkcore.Audio.sounds[id]) {	// here or on its way since an earlier quality setting
+		if (typeof callback === 'function') callback();
+		return;
+	}
 	var ctx = bkcore.Audio._ensureContext();
 	var done = false;
 	var finish = function() {
@@ -90,11 +94,15 @@ bkcore.Audio.addSound = function(src, id, loop, callback, usePanner) {
 		var isMusic = id === 'bg';
 		var audio = { src: null, gainNode: null, bufferNode: null, loop: !!loop, isMusic: isMusic, baseVol: 1 };
 		bkcore.Audio.sounds[id] = audio;
+		var failed = function() {
+			delete bkcore.Audio.sounds[id];
+			finish();
+		};
 
 		var xhr = new XMLHttpRequest();
 		xhr.responseType = 'arraybuffer';
 		xhr.onload = function() {
-			if (xhr.status && xhr.status >= 400) { finish(); return; }
+			if (xhr.status && xhr.status >= 400) { failed(); return; }
 			try {
 				ctx.decodeAudioData(
 					xhr.response,
@@ -109,18 +117,19 @@ bkcore.Audio.addSound = function(src, id, loop, callback, usePanner) {
 						}
 						audio.src = b;
 						audio.gainNode = gainNode;
+						if (audio.wanted) bkcore.Audio.play(id);
 						finish();
 					},
 					function() {
 						// Codec unsupported (e.g. OGG on Safari): fall back to procedural SFX without hanging loader
-						finish();
+						failed();
 					}
 				);
 			} catch (e) {
-				finish();
+				failed();
 			}
 		};
-		xhr.onerror = finish;
+		xhr.onerror = failed;
 		xhr.open('GET', src, true);
 		xhr.send(null);
 	} else {
@@ -152,6 +161,7 @@ bkcore.Audio.play = function(id) {
 		try { sound.start(0); } catch (e) {}
 		return;
 	}
+	if (entry && entry.loop) entry.wanted = true;	// still on its way
 	// Procedural fallbacks when OGG decode is unavailable
 	if (id === 'boost') bkcore.Audio._synthBoost();
 	else if (id === 'crash') bkcore.Audio._synthCrash();
@@ -160,6 +170,7 @@ bkcore.Audio.play = function(id) {
 
 bkcore.Audio.stop = function(id) {
 	var entry = bkcore.Audio.sounds[id];
+	if (entry) entry.wanted = false;
 	if (!entry || !entry.bufferNode) return;
 	try {
 		entry.bufferNode.stop(0);

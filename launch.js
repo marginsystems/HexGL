@@ -6,24 +6,25 @@
   var SETTINGS_KEY = 'hexgl_arcade_settings_v1';
   var PB_PREFIX = 'hexgl_arcade_pb_v1_';
 
-  var isTouch = bkcore.Utils.isTouchDevice();
+  // Phones and tablets start on MID. A laptop with a touch screen is still a computer.
+  var isTouch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
   var settings = {
-    controlType: isTouch ? 1 : 0, // 0 Keyboard, 1 Touch, 3 Gamepad
     quality: isTouch ? 1 : 3,     // 0 Low, 1 Mid, 2 High, 3 Ultra
     difficulty: 0,                // 0 Casual, 1 Pro
     hud: 1,
     audio: 1
   };
 
-  var CONTROL_VALUES = [0, 1, 3];
-  var CONTROL_LABELS = { 0: 'KEYBOARD', 1: 'TOUCH', 3: 'GAMEPAD' };
   var QUALITY_LABELS = ['LOW', 'MID', 'HIGH', 'ULTRA'];
   var DIFF_LABELS = ['CASUAL', 'PRO'];
 
   var hexGL = null;
   var currentLaps = 1;
   var screenState = 'title'; // 'title' | 'loading' | 'racing' | 'paused' | 'ended'
-  var loadedConfig = null;
+  var ready = false;         // the track is loaded, built and drawn once
+  var wantedLaps = 0;        // START was pressed before that
+  var prepareTimer = 0;
+  var stallTimer = 0;
 
   function loadSettings() {
     try {
@@ -31,7 +32,6 @@
       if (raw) {
         var p = JSON.parse(raw);
         if (p && typeof p === 'object') {
-          if (CONTROL_VALUES.indexOf(p.controlType) > -1) settings.controlType = p.controlType;
           if (p.quality >= 0 && p.quality <= 3) settings.quality = p.quality | 0;
           if (p.difficulty === 0 || p.difficulty === 1) settings.difficulty = p.difficulty;
           if (p.hud === 0 || p.hud === 1) settings.hud = p.hud;
@@ -79,19 +79,29 @@
     return 'CITYSCAPE · ' + (laps === 1 ? '1-LAP SPRINT' : '3-LAP GRAND PRIX') + ' · ' + DIFF_LABELS[diff];
   }
 
-  function syncSettingsUI() {
-    $('s-difficulty').textContent = 'CLASS: ' + DIFF_LABELS[settings.difficulty];
-    $('s-quality').textContent = 'QUALITY: ' + QUALITY_LABELS[settings.quality];
-    $('s-controlType').textContent = 'CONTROLS: ' + (CONTROL_LABELS[settings.controlType] || 'KEYBOARD');
-    $('s-audio').textContent = 'AUDIO: ' + (settings.audio ? 'ON' : 'OFF');
-    $('s-hud').textContent = 'HUD: ' + (settings.hud ? 'ON' : 'OFF');
+  // A button's words cross over instead of jumping.
+  function setLabel(el, text) {
+    if ((el.wanted || el.textContent) === text) return;
+    el.wanted = text;   // a second press may come during the fade
+    if (!el.animate || !el.checkVisibility || !el.checkVisibility({ visibilityProperty: true })) { el.textContent = text; return; }
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: 'ease-in' }).onfinish = function() {
+      el.textContent = el.wanted;
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    };
+  }
 
-    $('p-audio').textContent = 'AUDIO: ' + (settings.audio ? 'ON' : 'OFF');
-    $('p-hud').textContent = 'HUD: ' + (settings.hud ? 'ON' : 'OFF');
+  function syncSettingsUI() {
+    setLabel($('s-difficulty'), 'CLASS: ' + DIFF_LABELS[settings.difficulty]);
+    setLabel($('s-quality'), 'QUALITY: ' + QUALITY_LABELS[settings.quality]);
+    setLabel($('s-audio'), 'AUDIO: ' + (settings.audio ? 'ON' : 'OFF'));
+    setLabel($('s-hud'), 'HUD: ' + (settings.hud ? 'ON' : 'OFF'));
+
+    setLabel($('p-audio'), 'AUDIO: ' + (settings.audio ? 'ON' : 'OFF'));
+    setLabel($('p-hud'), 'HUD: ' + (settings.hud ? 'ON' : 'OFF'));
 
     var muteBtn = $('btn-mute');
     if (muteBtn) {
-      muteBtn.textContent = settings.audio ? 'AUDIO ON' : 'MUTED';
+      setLabel(muteBtn, settings.audio ? 'AUDIO ON' : 'MUTED');
       muteBtn.classList.toggle('is-muted', !settings.audio);
     }
 
@@ -112,17 +122,21 @@
     }
   }
 
+  // Screens fade by their class (.screen in multi.css). A screen that goes away gives up the keyboard focus.
+  function toggle(id, on) {
+    var el = $(id);
+    if (!on && el.contains(document.activeElement)) document.activeElement.blur();
+    el.classList.toggle('on', on);
+  }
+
   function showOnly(id) {
-    ['step-1', 'step-3', 'step-4', 'credits'].forEach(function(k) {
-      var el = $(k);
-      if (el) el.hidden = (k !== id);
-    });
+    ['step-1', 'step-3', 'step-4', 'credits'].forEach(function(k) { toggle(k, k === id); });
   }
 
   function onRaceEnd(result, finishTime, lapTimes, maxLaps) {
     screenState = 'ended';
-    $('pause-overlay').hidden = true;
-    var step5 = $('step-5');
+    toggle('pause-overlay', false);
+    bkcore.touch.release();
     var title = $('end-title');
     var sub = $('end-sub');
     var pbBanner = $('end-pb');
@@ -148,12 +162,12 @@
       if (isNewPB) {
         bkcore.Audio.playPB();
         if (prevPB > 0) {
-          note.textContent = 'Congratulations! You beat your personal best of ' + fmtMs(prevPB) + ' — time saved to Open Web Arcade.';
+          note.textContent = 'You beat your best time of ' + fmtMs(prevPB) + '.';
         } else {
-          note.textContent = 'Congratulations! New personal best set — time saved to Open Web Arcade.';
+          note.textContent = 'Your first time on the board. Now beat it.';
         }
       } else {
-        note.textContent = 'Personal best: ' + fmtMs(prevPB) + ' · Press R to chase a faster line.';
+        note.textContent = 'Your best: ' + fmtMs(prevPB);
       }
 
       // Submit verified fastest time to Open Web Arcade
@@ -178,45 +192,25 @@
       title.classList.add('is-danger');
       pbBanner.hidden = true;
       timeEl.textContent = 'DNF';
-      note.textContent = 'Hull integrity depleted. Use Q / E airbrakes on tight corners — press R to relaunch.';
+      note.innerHTML = 'Every wall you touch costs shield. In tight corners, <span class="kb">hold Q or E to air brake.</span><span class="tp">pull your left thumb further out to air brake.</span>';
       splitsEl.hidden = true;
     }
 
-    step5.hidden = false;
+    toggle('step-5', true);
   }
 
-  function launchRace(laps) {
-    bkcore.Audio.unlock();
-    bkcore.Audio.playClick();
-    currentLaps = laps;
-    $('pause-overlay').hidden = true;
-    $('step-5').hidden = true;
-
-    // Reuse already-loaded Three.js WebGL scene if quality & controlType haven't changed
-    if (hexGL && loadedConfig && loadedConfig.quality === settings.quality && loadedConfig.controlType === settings.controlType) {
-      hexGL.difficulty = settings.difficulty;
-      hexGL.tweakShipControls();
-      hexGL.displayHUD = settings.hud === 1;
-      showOnly('step-4');
-      screenState = 'racing';
-      syncTopPB();
-      hexGL.resize(window.innerWidth, window.innerHeight);
-      hexGL.reset(currentLaps);
-      return;
-    }
-
-    // Clear previous WebGL / HUD canvases before creating a fresh instance
+  // Loads and builds the track behind the title and draws it once, so START goes straight to the countdown.
+  // stuck: the loader's states of a try that did not get everything.
+  function prepare(stuck) {
+    clearTimeout(prepareTimer);
+    prepareTimer = 0;
+    ready = false;
+    if (hexGL) hexGL.dispose();
     $('main').innerHTML = '';
     $('overlay').innerHTML = '';
+    progress(0);
 
-    screenState = 'loading';
-    showOnly('step-3');
-    var bar = $('progressbar');
-    var status = $('load-status');
-    bar.style.width = '0%';
-    status.textContent = 'LOADING TRACK & SHIP...';
-
-    hexGL = new bkcore.hexgl.HexGL({
+    var mine = hexGL = window.hexGL = new bkcore.hexgl.HexGL({
       document: document,
       width: window.innerWidth,
       height: window.innerHeight,
@@ -226,48 +220,83 @@
       quality: settings.quality,
       difficulty: settings.difficulty,
       hud: settings.hud === 1,
-      controlType: settings.controlType,
+      controlType: 0,
       godmode: false,
       maxLaps: currentLaps,
       track: 'Cityscape',
       onRaceEnd: onRaceEnd
     });
-    window.hexGL = hexGL;
-    loadedConfig = { quality: settings.quality, controlType: settings.controlType };
 
     hexGL.load({
+      stuck: stuck,
       onLoad: function() {
+        if (mine !== hexGL) return;   // the quality changed meanwhile
         hexGL.init();
-        showOnly('step-4');
-        screenState = 'racing';
-        syncSettingsUI();
-        syncTopPB();
-        hexGL.start();
+        hexGL.warm();
+        ready = true;
+        clearTimeout(stallTimer);
+        hexGL.track.loadSounds();
+        if (wantedLaps) race(wantedLaps);
       },
       onError: function(s) {
-        status.textContent = 'ASSET WARNING: ' + s;
+        console.warn('HexGL: could not load ' + s);
       },
       onProgress: function(p) {
-        var pct = p.total ? Math.round((p.loaded / p.total) * 100) : 0;
-        bar.style.width = pct + '%';
-        status.textContent = 'LOADING ' + pct + '%';
+        if (mine === hexGL) progress(p.total ? p.loaded / p.total : 0);
       }
     });
+  }
+
+  function progress(part) {
+    $('progressbar').style.transform = 'scaleX(' + part + ')';
+    $('load-status').textContent = 'LOADING ' + Math.round(part * 100) + '%';
+    clearTimeout(stallTimer);
+    toggle('btn-retry', false);
+    if (part < 1) stallTimer = setTimeout(function() { toggle('btn-retry', true); }, 15000);
+  }
+
+  function launchRace(laps) {
+    bkcore.Audio.unlock();
+    bkcore.Audio.playClick();
+    toggle('pause-overlay', false);
+    toggle('step-5', false);
+    if (ready) { race(laps); return; }
+    wantedLaps = laps;
+    screenState = 'loading';
+    showOnly('step-3');
+    if (prepareTimer || !hexGL) prepare();
+  }
+
+  function race(laps) {
+    wantedLaps = 0;
+    currentLaps = laps;
+    bkcore.touch.release();
+    hexGL.difficulty = settings.difficulty;
+    hexGL.tweakShipControls();
+    hexGL.displayHUD = settings.hud === 1;
+    hexGL.resize(window.innerWidth, window.innerHeight);
+    showOnly('step-4');
+    screenState = 'racing';
+    syncTopPB();
+    if (hexGL.gameplay) hexGL.reset(currentLaps);
+    else { hexGL.maxLaps = currentLaps; hexGL.start(); }
+    if (document.hidden) pauseRace();
   }
 
   function pauseRace() {
     if (screenState !== 'racing' || !hexGL) return;
     screenState = 'paused';
     hexGL.setPaused(true);
+    bkcore.touch.release();
     $('pause-sub').textContent = modeLabel(currentLaps, settings.difficulty);
-    $('pause-overlay').hidden = false;
+    toggle('pause-overlay', true);
   }
 
   function resumeRace() {
     if (screenState !== 'paused' || !hexGL) return;
     bkcore.Audio.unlock();
     bkcore.Audio.playClick();
-    $('pause-overlay').hidden = true;
+    toggle('pause-overlay', false);
     screenState = 'racing';
     hexGL.setPaused(false);
   }
@@ -276,8 +305,8 @@
     if (!hexGL) return;
     bkcore.Audio.unlock();
     bkcore.Audio.playClick();
-    $('pause-overlay').hidden = true;
-    $('step-5').hidden = true;
+    toggle('pause-overlay', false);
+    toggle('step-5', false);
     screenState = 'racing';
     syncTopPB();
     hexGL.reset(currentLaps);
@@ -292,8 +321,8 @@
       bkcore.Audio.stop('wind');
       bkcore.Audio.setDuck(false);
     }
-    $('pause-overlay').hidden = true;
-    $('step-5').hidden = true;
+    toggle('pause-overlay', false);
+    toggle('step-5', false);
     screenState = 'title';
     showOnly('step-1');
   }
@@ -337,8 +366,12 @@
 
   if (!hasWebGL()) {
     $('start').textContent = 'WEBGL NOT SUPPORTED';
+    $('start').disabled = true;
     $('start-gp').hidden = true;
   } else {
+    // after the title's own pictures
+    if (document.readyState === 'complete') prepareTimer = setTimeout(prepare, 60);
+    else window.addEventListener('load', function() { if (!hexGL && !prepareTimer) prepareTimer = setTimeout(prepare, 60); });
     $('start').addEventListener('click', function() { launchRace(1); });
     $('start-gp').addEventListener('click', function() { launchRace(3); });
   }
@@ -352,12 +385,9 @@
     bkcore.Audio.unlock(); bkcore.Audio.playClick();
     settings.quality = (settings.quality + 1) % 4;
     saveSettings(); syncSettingsUI();
-  });
-  $('s-controlType').addEventListener('click', function() {
-    bkcore.Audio.unlock(); bkcore.Audio.playClick();
-    var idx = CONTROL_VALUES.indexOf(settings.controlType);
-    settings.controlType = CONTROL_VALUES[(idx + 1) % CONTROL_VALUES.length];
-    saveSettings(); syncSettingsUI();
+    ready = false;
+    clearTimeout(prepareTimer);
+    prepareTimer = setTimeout(prepare, 700);   // once the player stops choosing
   });
   $('s-audio').addEventListener('click', toggleAudio);
   $('s-hud').addEventListener('click', toggleHUD);
@@ -371,6 +401,7 @@
     showOnly('step-1');
   });
 
+  $('btn-retry').addEventListener('click', function() { prepare(hexGL.track.lib.states); });
   $('btn-pause').addEventListener('click', pauseRace);
   $('btn-mute').addEventListener('click', toggleAudio);
   $('btn-resume').addEventListener('click', resumeRace);
@@ -403,12 +434,23 @@
       }
       return;
     }
+    if (ev.code === 'Enter' && (!document.activeElement || document.activeElement === document.body) && !ev.repeat) {
+      if (screenState === 'title' && $('step-1').classList.contains('on') && !$('start').disabled) launchRace(1);
+      else if (screenState === 'paused') resumeRace();
+      else if (screenState === 'ended') restartRace();
+      return;
+    }
     if (ev.code === 'KeyR') {
       if (screenState === 'racing' || screenState === 'paused' || screenState === 'ended') {
         ev.preventDefault();
         restartRace();
       }
     }
+  });
+
+  // The clock of the race runs on real time, so a race in a tab nobody looks at pauses.
+  document.addEventListener('visibilitychange', function() {
+    if (document.hidden) pauseRace();
   });
 
   window.addEventListener('resize', function() {

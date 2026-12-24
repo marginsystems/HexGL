@@ -1,0 +1,48 @@
+name: Ship to Open Web Arcade
+
+# Started by hand, on master: gathers the files the game needs, checks them against the arcade's rules and ships them.
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: Name of this version
+        default: owa
+
+permissions:
+  contents: read
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Gather the site
+        run: |
+          mkdir -p site/bkcore.coffee/controllers site/bkcore.coffee/threejs site/geometries/tracks site/libs
+          cp -r index.html launch.js favicon.png css audio bkcore textures textures.full site/
+          cp LICENSE site/LICENSE.txt
+          cp bkcore.coffee/*.js site/bkcore.coffee/
+          cp bkcore.coffee/controllers/*.js site/bkcore.coffee/controllers/
+          cp bkcore.coffee/threejs/*.js site/bkcore.coffee/threejs/
+          # the arcade takes no .eot fonts; only old Internet Explorer asked for this one
+          rm site/css/BebasNeue-webfont.eot
+          cp -r geometries/bonus geometries/booster geometries/ships site/geometries/
+          cp -r geometries/tracks/cityscape site/geometries/tracks/
+          cp -r libs/Three.dev.js libs/ShaderExtras.js libs/Detector.js libs/postprocessing site/libs/
+          du -sh site
+      - name: Check
+        run: |
+          curl -fsSLO https://openwebarcade.com/cli/openwebarcade.mjs
+          # the ship step runs this next to the release key: only the reviewed version may run (new version: new sum here)
+          echo "807314465dab69f92b1a719919bffe4f9824e4f7ae4d37f826bf588c1efd7917  openwebarcade.mjs" | sha256sum -c
+          node openwebarcade.mjs check site
+          grep -q 'OWA.score' site/launch.js || { echo 'score call missing'; exit 1; }
+      - name: Ship
+        if: github.ref == 'refs/heads/master'
+        env:
+          OWA_RELEASE_KEY: ${{ secrets.OWA_RELEASE_KEY }}
+          LABEL: ${{ inputs.label }}
+        run: node openwebarcade.mjs ship site --game hexgl --label "${LABEL}-${GITHUB_SHA::7}" --wait

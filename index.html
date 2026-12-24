@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>HexGL — Arcade Edition</title>
+    <title>HexGL - Arcade Edition</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <link rel="icon" href="favicon.png" type="image/png">
@@ -10,7 +10,7 @@
   </head>
 
   <body>
-    <div id="step-1">
+    <div id="step-1" class="screen on">
       <div id="global"></div>
       <div id="title"></div>
       <div id="menucontainer">
@@ -20,7 +20,6 @@
           <div class="hex-opts" role="group" aria-label="Race settings">
             <button type="button" class="hex-opt" id="s-difficulty">CLASS: CASUAL</button>
             <button type="button" class="hex-opt" id="s-quality">QUALITY: ULTRA</button>
-            <button type="button" class="hex-opt" id="s-controlType">CONTROLS: KEYBOARD</button>
             <button type="button" class="hex-opt" id="s-audio">AUDIO: ON</button>
             <button type="button" class="hex-opt" id="s-hud">HUD: ON</button>
           </div>
@@ -28,7 +27,7 @@
             <button type="button" class="hex-link" id="s-credits">CREDITS</button>
           </div>
           <div class="hex-controls-hint">
-            W / &uarr; THRUST &nbsp;&middot;&nbsp; A D / &larr; &rarr; STEER &nbsp;&middot;&nbsp; Q E AIRBRAKES &nbsp;&middot;&nbsp; S / &darr; BRAKE &nbsp;&middot;&nbsp; ESC PAUSE &nbsp;&middot;&nbsp; R RESTART &nbsp;&middot;&nbsp; M MUTE
+            <span class="kb">W / &uarr; THRUST &nbsp;&middot;&nbsp; A D / &larr; &rarr; STEER &nbsp;&middot;&nbsp; Q E AIR BRAKES &nbsp;&middot;&nbsp; S / &darr; BRAKE &nbsp;&middot;&nbsp; ESC PAUSE &nbsp;&middot;&nbsp; R RESTART &nbsp;&middot;&nbsp; M MUTE</span><span class="tp">HOLD RIGHT TO THRUST &middot; LEFT THUMB STEERS</span>
           </div>
           <div class="hex-credit-line">
             ORIGINAL BY THIBAUT DESPOULAIN (BKCORE &middot; MIT) &middot; ARCADE EDITION DEC 2026
@@ -37,31 +36,34 @@
       </div>
     </div>
 
-    <div id="step-3" hidden>
+    <div id="step-3" class="screen">
       <div id="progressbar"></div>
       <div class="load-copy">
         <div class="load-title">INITIALIZING CITYSCAPE</div>
-        <div class="load-sub" id="load-status">LOADING TRACK &amp; SHIP...</div>
-        <div class="load-keys">W / &uarr; THRUST &middot; A D / &larr; &rarr; STEER &middot; Q E AIRBRAKES &middot; ESC PAUSE</div>
+        <div class="load-sub" id="load-status">LOADING</div>
+        <div class="load-keys"><span class="kb">W / &uarr; THRUST &middot; A D / &larr; &rarr; STEER &middot; Q E AIR BRAKES &middot; ESC PAUSE</span><span class="tp">HOLD RIGHT TO THRUST &middot; LEFT THUMB STEERS</span></div>
+        <button type="button" class="hex-btn" id="btn-retry">TRY AGAIN</button>
       </div>
     </div>
 
-    <div id="step-4" hidden>
+    <div id="step-4" class="screen">
       <div id="hud-bar-top">
-        <button type="button" class="hud-top-btn" id="btn-pause">ESC &middot; PAUSE</button>
+        <button type="button" class="hud-top-btn" id="btn-pause"><span class="kb">ESC &middot; </span>PAUSE</button>
         <button type="button" class="hud-top-btn" id="btn-mute">AUDIO ON</button>
         <span class="hud-pb-chip" id="hud-pb-chip" hidden>PB <b id="hud-pb-val">--</b></span>
       </div>
       <div id="overlay"></div>
       <div id="main"></div>
+      <div class="pad" id="pad-steer"><svg id="pad-knob" viewBox="0 0 46 20" aria-hidden="true"><path d="M10 3 3 10l7 7M36 3l7 7-7 7"/></svg>STEER</div>
+      <div class="pad" id="pad-go"><svg viewBox="0 0 46 20" aria-hidden="true"><path d="m14 12 9-8 9 8M14 18l9-8 9 8"/></svg>THRUST</div>
     </div>
 
-    <div id="pause-overlay" class="hex-scrim" hidden>
+    <div id="pause-overlay" class="hex-scrim screen">
       <div class="hex-scrim-title">PAUSED</div>
       <div class="hex-scrim-sub" id="pause-sub">CITYSCAPE &middot; 1-LAP SPRINT</div>
       <div class="hex-scrim-menu">
         <button type="button" class="hex-btn is-primary" id="btn-resume">RESUME RACE</button>
-        <button type="button" class="hex-btn" id="btn-restart">RESTART [R]</button>
+        <button type="button" class="hex-btn" id="btn-restart">RESTART<span class="kb"> [R]</span></button>
         <div class="hex-opts">
           <button type="button" class="hex-opt" id="p-audio">AUDIO: ON</button>
           <button type="button" class="hex-opt" id="p-hud">HUD: ON</button>
@@ -71,7 +73,7 @@
       </div>
     </div>
 
-    <div id="step-5" class="hex-scrim" hidden>
+    <div id="step-5" class="hex-scrim screen">
       <div class="hex-scrim-title" id="end-title">RACE COMPLETE</div>
       <div class="hex-scrim-sub" id="end-sub">CITYSCAPE &middot; 1-LAP SPRINT</div>
       <div class="hex-pb-banner" id="end-pb" hidden>&#9733; NEW PERSONAL BEST! &#9733;</div>
@@ -79,13 +81,13 @@
       <div class="hex-end-note" id="end-note"></div>
       <div class="hex-splits" id="end-splits" hidden></div>
       <div class="hex-scrim-menu">
-        <button type="button" class="hex-btn is-primary" id="btn-race-again">RACE AGAIN [R]</button>
+        <button type="button" class="hex-btn is-primary" id="btn-race-again">RACE AGAIN<span class="kb"> [R]</span></button>
         <button type="button" class="hex-btn" id="btn-switch-mode">TRY 3-LAP GRAND PRIX</button>
         <button type="button" class="hex-btn" id="btn-end-menu">MAIN MENU</button>
       </div>
     </div>
 
-    <div id="credits" class="hex-scrim" hidden>
+    <div id="credits" class="hex-scrim screen">
       <div class="hex-scrim-title">CREDITS</div>
       <div class="hex-credits-body">
         <p><b>Original Game &amp; Engine</b><br>Thibaut Despoulain (BKcore) &middot; MIT License</p>
@@ -107,7 +109,6 @@
     <script src="libs/postprocessing/MaskPass.js"></script>
     <script src="libs/Detector.js"></script>
 
-    <script src="bkcore.coffee/controllers/TouchController.js"></script>
     <script src="bkcore.coffee/controllers/OrientationController.js"></script>
     <script src="bkcore.coffee/controllers/GamepadController.js"></script>
 
@@ -121,6 +122,7 @@
     <script src="bkcore/threejs/Loader.js"></script>
 
     <script src="bkcore/Audio.js"></script>
+    <script src="bkcore/Touch.js"></script>
 
     <script src="bkcore/hexgl/HUD.js"></script>
     <script src="bkcore/hexgl/RaceData.js"></script>

@@ -37,6 +37,17 @@ bkcore.hexgl.tracks.Cityscape = {
 	analyser: null,
 	pixelRatio: 2048.0 / 6000.0,
 
+	// Called once the track stands. Nobody waits for these: music and wind join when they arrive (bkcore.Audio).
+	// None is panned, as before: the loader never passed the lists' usePanner on to addSound.
+	loadSounds: function()
+	{
+		bkcore.Audio.addSound('audio/crash.ogg', 'crash', false);
+		bkcore.Audio.addSound('audio/boost.ogg', 'boost', false);
+		bkcore.Audio.addSound('audio/wind.ogg', 'wind', true);
+		bkcore.Audio.addSound('audio/bg.ogg', 'bg', true);
+		bkcore.Audio.addSound('audio/destroyed.ogg', 'destroyed', false);
+	},
+
 	load: function(opts, quality)
 	{
 		this.lib = new bkcore.threejs.Loader(opts);
@@ -84,40 +95,13 @@ bkcore.hexgl.tracks.Cityscape = {
 					'hud.speed'							: "textures/hud/hud-fg-speed.png",
 					'hud.shield'						: "textures/hud/hud-fg-shield.png"
 				},
-				sounds: {
-					bg: {
-						src: 'audio/bg.ogg',
-						loop: true,
-						usePanner: false
-					},
-					crash: {
-						src: 'audio/crash.ogg',
-						loop: false,
-						usePanner: true
-					},
-					destroyed: {
-						src: 'audio/destroyed.ogg',
-						loop: false,
-						usePanner: false
-					},
-					boost: {
-						src: 'audio/boost.ogg',
-						loop: false,
-						usePanner: true
-					},
-					wind: {
-						src: 'audio/wind.ogg',
-						loop: true,
-						usePanner: true
-					}
-				}
 			});
 		}
 		// desktop + quality mid or high
 		// OR
 		// mobile + quality high
 		else // HIGH
-		{console.log('HIGH');
+		{
 			this.lib.load({
 				textures: {
 					'hex'								: "textures.full/hud/hex.jpg",
@@ -168,28 +152,6 @@ bkcore.hexgl.tracks.Cityscape = {
 					'hud.speed'							: "textures.full/hud/hud-fg-speed.png",
 					'hud.shield'						: "textures.full/hud/hud-fg-shield.png"
 				},
-				sounds: {
-					bg: {
-						src: 'audio/bg.ogg',
-						loop: true
-					},
-					crash: {
-						src: 'audio/crash.ogg',
-						loop: false
-					},
-					destroyed: {
-						src: 'audio/destroyed.ogg',
-						loop: false
-					},
-					boost: {
-						src: 'audio/boost.ogg',
-						loop: false
-					},
-					wind: {
-						src: 'audio/wind.ogg',
-						loop: true
-					}
-				}
 			});
 		}
 	},
@@ -339,7 +301,7 @@ bkcore.hexgl.tracks.Cityscape = {
 		// SKYBOX
 		var sceneCube = new THREE.Scene();
 
-		var cameraCube = new THREE.PerspectiveCamera( 70, ctx.width / ctx.height, 1, 6000 );
+		var cameraCube = new THREE.PerspectiveCamera( ctx.fov(), ctx.width / ctx.height, 1, 6000 );
 		sceneCube.add( cameraCube );
 
 		var skyshader = THREE.ShaderUtils.lib[ "cube" ];
@@ -363,7 +325,7 @@ bkcore.hexgl.tracks.Cityscape = {
 		var ambient = 0xbbbbbb, diffuse = 0xffffff, specular = 0xffffff, shininess = 42, scale = 23;
 
 		// MAIN SCENE
-		var camera = new THREE.PerspectiveCamera( 70, ctx.width / ctx.height, 1, 60000 );
+		var camera = new THREE.PerspectiveCamera( ctx.fov(), ctx.width / ctx.height, 1, 60000 );
 
 		var scene = new THREE.Scene();
 		scene.add( camera );

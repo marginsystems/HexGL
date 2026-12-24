@@ -15,15 +15,9 @@ bkcore.hexgl.HUD = function(opts)
 	this.visible = true;
 	this.messageOnly = false;
 
-	this.width = opts.width;
-	this.height = opts.height;
-
 	this.canvas = document.createElement('canvas');
-	this.canvas.width = this.width;
-	this.canvas.height = this.height;
-
 	this.ctx = this.canvas.getContext('2d');
-	this.ctx.textAlign = "center";
+	this.resize(opts.width, opts.height);
 
 	this.bg = opts.bg;//"textures/hud/hud-bg.png";
 
@@ -75,10 +69,17 @@ bkcore.hexgl.HUD = function(opts)
 
 bkcore.hexgl.HUD.prototype.resize = function(w, h)
 {
+	var sharp = Math.min(window.devicePixelRatio || 1, 2);
 	this.width = w;
 	this.height = h;
-	this.canvas.width = w;
-	this.canvas.height = h;
+	// The dials grow with the width of the screen. A phone gets them larger than that, with the ends of the bars outside.
+	this.scale = w >= 640 ? w : Math.min(w * 1.5, 640);
+	this.canvas.width = Math.round(w * sharp);
+	this.canvas.height = Math.round(h * sharp);
+	// a canvas forgets these when its size changes
+	this.ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
+	this.ctx.textAlign = "center";
+	document.documentElement.style.setProperty('--dials', Math.round(this.scale * 250 / 1920) + 'px');
 }
 
 bkcore.hexgl.HUD.prototype.display = function(msg, duration)
@@ -89,7 +90,7 @@ bkcore.hexgl.HUD.prototype.display = function(msg, duration)
 	{
 		this.messageA = this.messageFontAlpha;
 		this.messagePos = 0.0;
-		this.messagePosTarget = this.width/this.messagePosTargetRatio;
+		this.messagePosTarget = this.scale/this.messagePosTargetRatio;
 		this.previousMessage = this.message;
 	}
 
@@ -123,6 +124,7 @@ bkcore.hexgl.HUD.prototype.update = function(speed, speedRatio, shield, shieldRa
 {
 	var SCREEN_WIDTH = this.width;
 	var SCREEN_HEIGHT = this.height;
+	var SCALE = this.scale;
 
 	var SCREEN_HW = SCREEN_WIDTH / 2;
 	var SCREEN_HH = SCREEN_HEIGHT / 2;
@@ -136,19 +138,19 @@ bkcore.hexgl.HUD.prototype.update = function(speed, speedRatio, shield, shieldRa
 	var w = this.bg.width;
 	var h = this.bg.height;
 	var r = h/w;
-	var nw = SCREEN_WIDTH;
+	var nw = SCALE;
 	var nh = nw*r;
 	var oh = SCREEN_HEIGHT - nh;
-	var o = 0;
+	var o = (SCREEN_WIDTH - SCALE) / 2;
 	//speedbar
 	var ba = nh;
-	var bl = SCREEN_WIDTH/this.speedBarRatio;
+	var bl = SCALE/this.speedBarRatio;
 	var bw = bl * speedRatio;
 	//shieldbar
-	var sw = SCREEN_WIDTH/this.shieldBarWRatio;
-	var sho = SCREEN_WIDTH/this.shieldBarHRatio;
+	var sw = SCALE/this.shieldBarWRatio;
+	var sho = SCALE/this.shieldBarHRatio;
 	var sh = sho*shieldRatio;
-	var sy = (SCREEN_WIDTH/this.shieldBarYRatio)+sho-sh;
+	var sy = (SCALE/this.shieldBarYRatio)+sho-sh;
 	
 
 	if(this.step == 0)
@@ -182,12 +184,12 @@ bkcore.hexgl.HUD.prototype.update = function(speed, speedRatio, shield, shieldRa
 			this.ctx.restore();
 
 			// SPEED
-			this.ctx.font = (SCREEN_WIDTH/this.speedFontRatio)+"px "+this.font;
+			this.ctx.font = (SCALE/this.speedFontRatio)+"px "+this.font;
 		    this.ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
 		    this.ctx.fillText(speed, SCREEN_HW, SCREEN_HEIGHT - nh*0.57);
 
 		    // SHIELD
-			this.ctx.font = (SCREEN_WIDTH/this.shieldFontRatio)+"px "+this.font;
+			this.ctx.font = Math.max(12, SCALE/this.shieldFontRatio)+"px "+this.font;
 		    this.ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
 		    this.ctx.fillText(shield, SCREEN_HW, SCREEN_HEIGHT - nh*0.44);
 		}
@@ -199,21 +201,21 @@ bkcore.hexgl.HUD.prototype.update = function(speed, speedRatio, shield, shieldRa
 		// TIME
 	    if(this.time != "")
 	    {
-			this.ctx.font = (SCREEN_WIDTH/this.timeFontRatio)+"px "+this.font;
+			this.ctx.font = (SCALE/this.timeFontRatio)+"px "+this.font;
 		    this.ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
-		    this.ctx.fillText(this.time, SCREEN_HW, SCREEN_WIDTH/this.timeMarginRatio);
+		    this.ctx.fillText(this.time, SCREEN_HW, SCALE/this.timeMarginRatio);
 		}
 
 		// LAPS
 		if(this.lap != "")
 		{
-			this.ctx.font = (SCREEN_WIDTH/this.timeFontRatio)+"px "+this.font;
+			this.ctx.font = (SCALE/this.timeFontRatio)+"px "+this.font;
 		    this.ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
-		    this.ctx.fillText(this.lap, SCREEN_WIDTH-SCREEN_WIDTH/this.lapMarginRatio, SCREEN_WIDTH/this.timeMarginRatio);
+		    this.ctx.fillText(this.lap, SCREEN_WIDTH-SCALE/this.lapMarginRatio, SCALE/this.timeMarginRatio);
 		}
 
 	    // MESSAGE
-	    var my = SCREEN_HH-SCREEN_WIDTH/this.messageYRatio;
+	    var my = SCREEN_HH-SCALE/this.messageYRatio;
 
 	    if(this.messageTiming > this.messageDuration+2000)
 		{
@@ -226,7 +228,7 @@ bkcore.hexgl.HUD.prototype.update = function(speed, speedRatio, shield, shieldRa
 			this.previousMessage = this.message;
 			this.message = "";
 			this.messagePos = 0.0;
-			this.messagePosTarget = SCREEN_WIDTH/this.messagePosTargetRatio;
+			this.messagePosTarget = SCALE/this.messagePosTargetRatio;
 			this.messageA = this.messageFontAlpha;
 		}
 
@@ -239,7 +241,7 @@ bkcore.hexgl.HUD.prototype.update = function(speed, speedRatio, shield, shieldRa
 
 			this.messagePos += (this.messagePosTarget - this.messagePos) * this.messageLerp;
 
-			this.ctx.font = (SCREEN_WIDTH/this.messageFontRatioEnd)+"px "+this.font;
+			this.ctx.font = (SCALE/this.messageFontRatioEnd)+"px "+this.font;
 		    this.ctx.fillStyle = "rgba(255, 255, 255, "+this.messageA+")";
 		    this.ctx.fillText(this.previousMessage, SCREEN_HW, my+this.messagePos);
 		}
@@ -257,7 +259,7 @@ bkcore.hexgl.HUD.prototype.update = function(speed, speedRatio, shield, shieldRa
 				this.messageFontRatio = this.messageFontRatioEnd;
 			}
 
-			this.ctx.font = (SCREEN_WIDTH/this.messageFontRatio)+"px "+this.font;
+			this.ctx.font = (SCALE/this.messageFontRatio)+"px "+this.font;
 		    this.ctx.fillStyle = "rgba(255, 255, 255, "+this.messageAS+")";
 		    this.ctx.fillText(this.message, SCREEN_HW, my);
 		}

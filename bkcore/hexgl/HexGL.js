@@ -46,6 +46,9 @@ bkcore.hexgl.HexGL = function(opts)
 	// desktop + mid or high quality => 3 (VERY HIGH)
 	this.quality = opts.quality == undefined ? 3 : opts.quality;
 
+	this.viewWidth = this.width;	// what the player sees; LOW draws the track at half of it
+	this.viewHeight = this.height;
+
 	if(this.quality === 0)
 	{
 		this.width /= 2;
@@ -149,6 +152,9 @@ bkcore.hexgl.HexGL.prototype.resize = function(w, h)
 {
 	var rw = w || window.innerWidth;
 	var rh = h || window.innerHeight;
+	if(rw === this.viewWidth && rh === this.viewHeight) return;
+	this.viewWidth = rw;
+	this.viewHeight = rh;
 	if(this.quality === 0) { rw = Math.round(rw / 2); rh = Math.round(rh / 2); }
 	this.width = rw;
 	this.height = rh;
@@ -157,12 +163,13 @@ bkcore.hexgl.HexGL.prototype.resize = function(w, h)
 	{
 		var gameScene = this.manager.get("game");
 		var skyScene = this.manager.get("sky");
-		if(gameScene && gameScene.camera) { gameScene.camera.aspect = rw / rh; gameScene.camera.updateProjectionMatrix(); }
-		if(skyScene && skyScene.camera) { skyScene.camera.aspect = rw / rh; skyScene.camera.updateProjectionMatrix(); }
+		if(gameScene && gameScene.camera) { gameScene.camera.fov = this.fov(); gameScene.camera.aspect = rw / rh; gameScene.camera.updateProjectionMatrix(); }
+		if(skyScene && skyScene.camera) { skyScene.camera.fov = this.fov(); skyScene.camera.aspect = rw / rh; skyScene.camera.updateProjectionMatrix(); }
 	}
-	if(this.hud) this.hud.resize(window.innerWidth, window.innerHeight);
+	if(this.hud) this.hud.resize(this.viewWidth, this.viewHeight);
 	if(this.composers && this.composers.game)
 	{
+		this.freeComposer();
 		this.initGameComposer();
 		var gs = this.manager && this.manager.get("game");
 		if(gs && gs.objects) gs.objects.composers = this.composers;
@@ -370,20 +377,77 @@ bkcore.hexgl.HexGL.prototype.initRenderer = function()
 	this.canvas = renderer.domElement;
 	this.renderer = renderer;
 	this.manager = new bkcore.threejs.RenderManager(renderer);
+
+	// The full-screen steps share one quad, and its buffers belong to the canvas that drew it first.
+	// A new canvas needs a new quad, or it draws whatever was bound last.
+	var shared = THREE.EffectComposer, old = shared.quad;
+	var geometry = new THREE.PlaneGeometry( 1, 1 );
+	geometry.applyMatrix( new THREE.Matrix4().makeRotationX( Math.PI / 2 ) );
+	shared.geometry = geometry;
+	shared.quad = new THREE.Mesh( geometry, null );
+	shared.quad.position.copy( old.position );
+	shared.quad.scale.copy( old.scale );
+	shared.scene = new THREE.Scene();
+	shared.scene.add( shared.quad );
+	shared.scene.add( shared.camera );
 }
 
 bkcore.hexgl.HexGL.prototype.initHUD = function()
 {
-	if(!this.displayHUD) return;
+	// also with the HUD switched off: it can be switched on during a race
 	this.hud = new bkcore.hexgl.HUD({
-		width: this.width,
-		height: this.height,
+		width: this.viewWidth,
+		height: this.viewHeight,
 		font: "BebasNeueRegular",
 		bg: this.track.lib.get("images", "hud.bg"),
 		speed: this.track.lib.get("images", "hud.speed"),
 		shield: this.track.lib.get("images", "hud.shield")
 	});
+	this.hud.visible = this.displayHUD;
 	this.containers.overlay.appendChild(this.hud.canvas);
+}
+
+// The camera's height of view in degrees. An upright screen gets a taller one, or its sides would show too little track.
+bkcore.hexgl.HexGL.prototype.fov = function()
+{
+	var aspect = this.width / this.height;
+	return aspect >= 1 ? 70 : 70 + (1 - aspect) * 40;
+}
+
+// Draws the start line once, with everything in it, so the first second of a race does not wait for shaders and textures.
+bkcore.hexgl.HexGL.prototype.warm = function()
+{
+	var culled = [];
+	(function each(o)
+	{
+		if(o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
+		for(var i = 0; i < o.children.length; i++) each(o.children[i]);
+	})(this.manager.get("game").scene);
+
+	this.components.shipControls.reset(this.track.spawn, this.track.spawnRotation);
+	this.components.cameraChase.update(1, 0);
+	this.composers.game.render(0);
+
+	for(var i = 0; i < culled.length; i++) culled[i].frustumCulled = true;
+}
+
+bkcore.hexgl.HexGL.prototype.freeComposer = function()
+{
+	var c = this.composers.game, r = this.renderer;
+	if(!c) return;
+	var targets = [c.renderTarget1, c.renderTarget2];
+	if(this.extras.bloom) targets.push(this.extras.bloom.renderTargetX, this.extras.bloom.renderTargetY);
+	targets.forEach(function(t) { if(t) r.deallocateRenderTarget(t); });
+}
+
+// Lets go of the canvas and the keys, before another quality setting builds its own.
+bkcore.hexgl.HexGL.prototype.dispose = function()
+{
+	this.active = false;
+	if(this.components.shipControls) this.components.shipControls.release();
+	var gl = this.canvas.getContext('webgl') || this.canvas.getContext('experimental-webgl');
+	var ext = gl && gl.getExtension('WEBGL_lose_context');
+	if(ext) ext.loseContext();
 }
 
 bkcore.hexgl.HexGL.prototype.initGameComposer = function()
