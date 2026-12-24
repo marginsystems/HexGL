@@ -275,11 +275,12 @@ canvas {
   pointer-events: none;
 }
 
-/* Minimal top-left bar (leaves top-center clock & top-right lap counter completely clear) */
+/* Minimal top-left bar (leaves top-center clock & top-right lap counter completely clear).
+   The arcade's own button has the corner and grows to the right when it shows a score, so the bar goes under it. */
 #hud-bar-top {
   position: absolute;
-  top: 12px;
-  left: 58px;   /* the arcade's own button has the corner */
+  top: 46px;
+  left: 8px;
   z-index: 12;
   display: flex;
   align-items: center;
@@ -505,7 +506,6 @@ body:has(#step-5.on) #overlay { opacity: 0; }
 @media (max-width: 760px) {
   /* the clock sits in the middle of the top edge: sound is in the pause menu, the best time on the end screen */
   #btn-mute, .hud-pb-chip { display: none; }
-  #hud-bar-top { top: 6px; left: 50px; }
   .hud-top-btn { font-size: 16px; padding: 2px 10px; }
   .hex-btn.is-primary { font-size: min(8vw, 40px); letter-spacing: 0.06em; white-space: nowrap; }
   .hex-scrim-sub { font-size: min(5vw, 22px); letter-spacing: 0.1em; white-space: nowrap; }
