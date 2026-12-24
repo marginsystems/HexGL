@@ -31,7 +31,7 @@ jobs:
           rm site/css/BebasNeue-webfont.eot
           cp -r geometries/bonus geometries/booster geometries/ships site/geometries/
           cp -r geometries/tracks/cityscape site/geometries/tracks/
-          cp -r libs/Three.dev.js libs/ShaderExtras.js libs/Detector.js libs/postprocessing site/libs/
+          cp -r libs/Three.dev.js libs/ShaderExtras.js libs/postprocessing site/libs/
           du -sh site
       - name: Check
         run: |

@@ -86,7 +86,12 @@ canvas {
   padding: 0 20px;
 }
 
+/* The menu comes once launch.js has set it up: with this device's words and sizes, and with buttons that work. */
+#menu.on { opacity: 1; }
+
 #menu {
+  opacity: 0;
+  transition: opacity 300ms ease-out;
   width: min(880px, 100%);
   margin: 0 auto;
   display: flex;
@@ -109,7 +114,7 @@ canvas {
   cursor: pointer;
   text-transform: uppercase;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
-  transition: color 140ms ease, transform 140ms ease, background 140ms ease;
+  transition: color 140ms ease, transform 140ms ease, background 140ms ease, opacity 200ms ease;
 }
 
 .hex-btn:hover,
@@ -132,6 +137,8 @@ canvas {
   color: #ffd7c6;
   background: linear-gradient(90deg, rgba(246, 100, 57, 0) 0%, rgba(246, 100, 57, 0.45) 22%, rgba(246, 100, 57, 0.45) 78%, rgba(246, 100, 57, 0) 100%);
 }
+
+.hex-btn:disabled { opacity: .45; pointer-events: none; }
 
 .hex-opts {
   display: flex;

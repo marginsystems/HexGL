@@ -83,7 +83,7 @@
   function setLabel(el, text) {
     if ((el.wanted || el.textContent) === text) return;
     el.wanted = text;   // a second press may come during the fade
-    if (!el.animate || !el.checkVisibility || !el.checkVisibility({ visibilityProperty: true })) { el.textContent = text; return; }
+    if (!$('menu').classList.contains('on') || !el.animate || !el.checkVisibility || !el.checkVisibility({ visibilityProperty: true })) { el.textContent = text; return; }
     el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: 'ease-in' }).onfinish = function() {
       el.textContent = el.wanted;
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
@@ -205,6 +205,14 @@
     clearTimeout(prepareTimer);
     prepareTimer = 0;
     ready = false;
+    if (!hexGL && !hasWebGL()) {
+      setLabel($('start'), 'WEBGL NOT SUPPORTED');
+      $('start').disabled = $('start-gp').disabled = true;
+      wantedLaps = 0;
+      screenState = 'title';
+      showOnly('step-1');
+      return;
+    }
     if (hexGL) hexGL.dispose();
     $('main').innerHTML = '';
     $('overlay').innerHTML = '';
@@ -363,18 +371,19 @@
 
   loadSettings();
   syncSettingsUI();
+  void $('menu').offsetWidth;   // so that it fades from 0
+  $('menu').classList.add('on');
 
-  if (!hasWebGL()) {
-    $('start').textContent = 'WEBGL NOT SUPPORTED';
-    $('start').disabled = true;
-    $('start-gp').hidden = true;
-  } else {
-    // after the title's own pictures
-    if (document.readyState === 'complete') prepareTimer = setTimeout(prepare, 60);
-    else window.addEventListener('load', function() { if (!hexGL && !prepareTimer) prepareTimer = setTimeout(prepare, 60); });
-    $('start').addEventListener('click', function() { launchRace(1); });
-    $('start-gp').addEventListener('click', function() { launchRace(3); });
+  // The track comes after the title's own pictures and the menu's fade, which it would hold up. START does not wait for this.
+  var loaded = document.readyState === 'complete', shown = false;
+  function behindTitle() {
+    if (loaded && shown && !hexGL && !prepareTimer) prepareTimer = setTimeout(prepare, 60);
   }
+  window.addEventListener('load', function() { loaded = true; behindTitle(); });
+  $('menu').addEventListener('transitionend', function(e) { if (e.target === this) { shown = true; behindTitle(); } });
+  setTimeout(function() { shown = true; behindTitle(); }, 2500);   // in case the fade never ends
+  $('start').addEventListener('click', function() { launchRace(1); });
+  $('start-gp').addEventListener('click', function() { launchRace(3); });
 
   $('s-difficulty').addEventListener('click', function() {
     bkcore.Audio.unlock(); bkcore.Audio.playClick();
